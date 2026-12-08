@@ -121,6 +121,12 @@ export class ResultScene extends Phaser.Scene {
       if (complete && next) this.startNext(next.id);
       else this.toSelect();
     });
+    this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
+      if (event.code === 'NumpadEnter') {
+        if (complete && next) this.startNext(next.id);
+        else this.toSelect();
+      }
+    });
     this.input.keyboard?.on('keydown-ESC', () => this.toSelect());
     this.input.keyboard?.on('keydown-R', () => this.retry());
   }

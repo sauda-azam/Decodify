@@ -87,6 +87,7 @@ export class LevelSelectScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-UP', () => this.move(-2));
     this.input.keyboard?.on('keydown-DOWN', () => this.move(2));
     this.input.keyboard?.on('keydown-ENTER', () => this.startSelected());
+    this.input.keyboard?.on('keydown-NUMPAD_ENTER', () => this.startSelected());
     this.input.keyboard?.on('keydown-SPACE', () => this.startSelected());
     this.input.keyboard?.on('keydown-U', () => {
       audio.unlock();
@@ -99,6 +100,10 @@ export class LevelSelectScene extends Phaser.Scene {
       this.scene.start(SCENES.TITLE);
     });
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
+      if (event.code === 'NumpadEnter') {
+        this.startSelected();
+        return;
+      }
       const match = /^Digit([1-9])$/.exec(event.code);
       if (!match) return;
       const index = Number(match[1]) - 1;

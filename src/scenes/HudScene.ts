@@ -80,7 +80,7 @@ export class HudScene extends Phaser.Scene {
       .setShadow(0, 2, '#00000088', 3);
 
     this.add
-      .text(GAME.WIDTH / 2, 33, `${this.levelId} · R restart · E relay`, {
+      .text(GAME.WIDTH / 2, 33, `${this.levelId} · R restart · E relay · S/↓ drop`, {
         fontFamily: GAME.MONO,
         fontSize: '10px',
         color: '#9fb4cc',

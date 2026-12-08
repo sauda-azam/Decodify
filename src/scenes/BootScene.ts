@@ -75,6 +75,7 @@ export class PreloadScene extends Phaser.Scene {
 
 export class TitleScene extends Phaser.Scene {
   private resetArmed = false;
+  private starting = false;
   private footer!: Phaser.GameObjects.Text;
 
   constructor() {
@@ -82,6 +83,15 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.starting = false;
+    this.resetArmed = false;
+
+    const canvas = this.game.canvas;
+    if (canvas) {
+      canvas.setAttribute('tabindex', '0');
+      canvas.focus();
+    }
+
     const theme = resolveTheme('observatory');
     createBackground(this, theme, GAME.WIDTH);
     this.cameras.main.fadeIn(220, 0, 0, 0);
@@ -126,7 +136,9 @@ export class TitleScene extends Phaser.Scene {
         color: '#ffd166',
       })
       .setOrigin(0.5)
-      .setShadow(0, 3, '#00000066', 6);
+      .setShadow(0, 3, '#00000066', 6)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.play());
 
     this.tweens.add({
       targets: cta,
@@ -141,7 +153,7 @@ export class TitleScene extends Phaser.Scene {
       .text(
         centerX,
         440,
-        'A/D or ← → move   SPACE jump   E pulse relay   M mute   ESC pause   ~ tuning',
+        'A/D ← → move   SPACE jump   S/↓ drop/duck   E relay   M mute   ESC pause',
         {
           fontFamily: GAME.MONO,
           fontSize: '12px',
@@ -158,13 +170,33 @@ export class TitleScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.input.keyboard?.on('keydown-ENTER', () => this.play());
-    this.input.keyboard?.on('keydown-SPACE', () => this.play());
+    const onWindowKeyDown = (event: KeyboardEvent): void => {
+      if (event.repeat) return;
+      if (
+        event.code === 'Enter' ||
+        event.code === 'NumpadEnter' ||
+        event.key === 'Enter' ||
+        event.code === 'Space'
+      ) {
+        event.preventDefault();
+        this.play();
+      } else if (event.code === 'KeyR') {
+        this.resetProgress();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', onWindowKeyDown);
+      this.events.once('shutdown', () => {
+        window.removeEventListener('keydown', onWindowKeyDown);
+      });
+    }
     this.input.once('pointerdown', () => this.play());
-    this.input.keyboard?.on('keydown-R', () => this.resetProgress());
   }
 
   private play(): void {
+    if (this.starting) return;
+    this.starting = true;
     audio.unlock();
     audio.playUiConfirm();
     this.scene.start(SCENES.LEVEL_SELECT);

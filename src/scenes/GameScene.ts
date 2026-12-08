@@ -197,9 +197,19 @@ export class GameScene extends Phaser.Scene {
 
   private setupCollisions(): void {
     this.physics.add.collider(this.player, this.level.solids);
-    this.physics.add.collider(this.player, this.level.oneways);
+    this.physics.add.collider(
+      this.player,
+      this.level.oneways,
+      () => this.player.markOnDropable(),
+      () => !this.player.isDroppingThrough(),
+    );
     this.physics.add.collider(this.player, this.groups.platforms);
-    this.physics.add.collider(this.player, this.groups.phaseBridges);
+    this.physics.add.collider(
+      this.player,
+      this.groups.phaseBridges,
+      () => this.player.markOnDropable(),
+      () => !this.player.isDroppingThrough(),
+    );
 
     this.physics.add.collider(this.groups.enemies, this.level.solids);
     this.physics.add.collider(this.groups.enemies, this.level.oneways);

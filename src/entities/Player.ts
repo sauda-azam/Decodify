@@ -42,6 +42,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private facing = 1;
   private wasOnGround = false;
   private peakFallSpeed = 0;
+  private dropThroughMs = 0;
+  private dropableMs = 0;
+  private downWasHeld = false;
+  private ducking = false;
+  private squashActive = false;
 
   constructor(scene: Phaser.Scene, x: number, y: number, spec: PlayerSpec) {
     super(scene, x, y, spec.texture, spec.anims.idle[0] ?? 0);
@@ -62,6 +67,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return this.facing;
   }
 
+  /** Called by GameScene when colliding with a one-way platform or PhaseBridge. */
+  markOnDropable(): void {
+    this.dropableMs = 90;
+  }
+
+  /** True while dropping through one-way platforms via ArrowDown / S. */
+  isDroppingThrough(): boolean {
+    return this.dropThroughMs > 0;
+  }
+
   isInvulnerable(time: number): boolean {
     return time < this.invulnUntil;
   }
@@ -71,6 +86,42 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     const dt = Math.min(delta, 40) / 1000;
     const onGround = this.body.blocked.down;
+    this.dropThroughMs = Math.max(0, this.dropThroughMs - delta);
+    this.dropableMs = Math.max(0, this.dropableMs - delta);
+
+    const downHeld = input.down;
+    const downJustPressed = downHeld && !this.downWasHeld;
+    this.downWasHeld = downHeld;
+
+    // Drop through one-way platforms or active Phase Bridges on ArrowDown / S.
+    if (onGround && this.dropableMs > 0 && downJustPressed) {
+      this.dropThroughMs = 220;
+      this.dropableMs = 0;
+      this.body.setVelocityY(Math.max(this.body.velocity.y, 140));
+    }
+
+    // Fast-fall while airborne and holding ArrowDown / S.
+    if (!onGround && downHeld && this.body.velocity.y > -120) {
+      this.body.setVelocityY(Math.min(TUNING.maxFall, this.body.velocity.y + TUNING.gravity * 0.55 * dt));
+    }
+
+    // Duck while grounded on solid surfaces (not dropping through).
+    const wantDuck = onGround && downHeld && this.dropThroughMs <= 0 && this.dropableMs <= 0;
+    if (wantDuck !== this.ducking) {
+      this.ducking = wantDuck;
+      const { width, height, offsetX, offsetY } = this.spec.body;
+      if (this.ducking) {
+        const duckH = Math.round(height * 0.65);
+        this.body.setSize(width, duckH);
+        this.body.setOffset(offsetX, offsetY + (height - duckH));
+      } else {
+        this.body.setSize(width, height);
+        this.body.setOffset(offsetX, offsetY);
+      }
+      if (!this.squashActive) {
+        this.setScale(this.ducking ? 1.12 : 1, this.ducking ? 0.78 : 1);
+      }
+    }
 
     if (!onGround) {
       this.peakFallSpeed = Math.max(this.peakFallSpeed, this.body.velocity.y);
@@ -94,7 +145,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // --- horizontal movement -------------------------------------------
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const target = dir * TUNING.maxRun;
+    const maxSpeed = this.ducking ? TUNING.maxRun * 0.45 : TUNING.maxRun;
+    const target = dir * maxSpeed;
     const accel = onGround ? (dir !== 0 ? TUNING.runAccel : TUNING.runDecel) : TUNING.airAccel;
     this.body.setVelocityX(approach(this.body.velocity.x, target, accel * dt));
 
@@ -208,13 +260,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private squash(scaleX: number, scaleY: number, duration: number): void {
     this.scene.tweens.killTweensOf(this);
+    this.squashActive = true;
     this.setScale(scaleX, scaleY);
     this.scene.tweens.add({
       targets: this,
-      scaleX: 1,
-      scaleY: 1,
+      scaleX: this.ducking ? 1.12 : 1,
+      scaleY: this.ducking ? 0.78 : 1,
       duration,
       ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.squashActive = false;
+      },
     });
   }
 
