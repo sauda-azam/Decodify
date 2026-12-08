@@ -2,17 +2,22 @@ import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
 import { TUNING } from '@/config/physics';
 import { resolveTheme } from '@/config/theme';
+import { attachGuardianGuidance } from '@/ai/guardian';
+import { audio } from '@/core/audio';
 import { createBackground } from '@/core/background';
 import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
 import { createPlayer } from '@/content/player';
+import type { Checkpoint } from '@/entities/Checkpoint';
 import type { Coin } from '@/entities/Coin';
 import type { Enemy } from '@/entities/Enemy';
 import type { MovingPlatform } from '@/entities/MovingPlatform';
 import type { Npc } from '@/entities/Npc';
+import { channelColor } from '@/entities/PhaseBridge';
 import type { Player } from '@/entities/Player';
 import type { Spring } from '@/entities/Spring';
 import { getLevel, nextLevel } from '@/levels/worlds';
+import { EchoCircuit } from '@/systems/EchoCircuit';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { LevelManager } from '@/systems/LevelManager';
@@ -27,10 +32,14 @@ export interface WorldGroups {
   springs: Phaser.Physics.Arcade.StaticGroup;
   hazards: Phaser.Physics.Arcade.StaticGroup;
   platforms: Phaser.Physics.Arcade.Group;
+  relays: Phaser.Physics.Arcade.StaticGroup;
+  phaseBridges: Phaser.Physics.Arcade.StaticGroup;
+  checkpoints: Phaser.Physics.Arcade.StaticGroup;
 }
 
 interface GameSceneData {
   levelId?: string;
+  fromCheckpoint?: boolean;
 }
 
 /**
@@ -49,6 +58,7 @@ export class GameScene extends Phaser.Scene {
   private finished = false;
   private dying = false;
   private tuning?: TuningPanel;
+  private echoCircuit?: EchoCircuit;
   /** Last-seen platform positions, so we can compute their per-frame motion. */
   private platformPrev = new Map<MovingPlatform, { x: number; y: number }>();
 
@@ -68,7 +78,7 @@ export class GameScene extends Phaser.Scene {
     this.finished = false;
     this.dying = false;
     this.platformPrev.clear();
-    gameState.startLevel(def.id);
+    gameState.startLevel(def.id, Boolean(data.fromCheckpoint));
     input.clearTransient();
 
     this.physics.world.gravity.y = TUNING.gravity;
@@ -83,16 +93,57 @@ export class GameScene extends Phaser.Scene {
       springs: this.physics.add.staticGroup(),
       hazards: this.physics.add.staticGroup(),
       platforms: this.physics.add.group({ allowGravity: false }),
+      relays: this.physics.add.staticGroup(),
+      phaseBridges: this.physics.add.staticGroup(),
+      checkpoints: this.physics.add.staticGroup(),
     };
 
     this.level = new LevelManager(this, def);
     this.level.build();
 
-    const spawn = this.level.tileToWorld(def.playerStart.x, def.playerStart.y);
+    const defaultSpawn = this.level.tileToWorld(def.playerStart.x, def.playerStart.y);
+    const spawn =
+      data.fromCheckpoint && gameState.checkpoint && gameState.checkpoint.levelId === def.id
+        ? { x: gameState.checkpoint.x, y: gameState.checkpoint.y - 4 }
+        : defaultSpawn;
     this.player = createPlayer(this, spawn.x, spawn.y);
+
+    this.echoCircuit = new EchoCircuit(this, {
+      onPulse: (channel, x, y) => {
+        audio.playRelay();
+        this.burst(x, y, channelColor(channel), 12);
+        this.cameras.main.shake(70, 0.0025);
+      },
+      onWarnTick: () => audio.playBridgeWarn(),
+    });
+
+    const firstNpc = this.groups.npcs.getChildren()[0] as Npc | undefined;
+    if (firstNpc) {
+      const authored = (def.objects ?? []).find((o) => o.type.startsWith('npc.'))?.lines;
+      attachGuardianGuidance(firstNpc, {
+        npcName: firstNpc.npcName,
+        levelId: def.id,
+        levelName: def.name,
+        theme: def.theme ?? 'meadow',
+        hasRelays: this.groups.relays.getLength() > 0,
+        deaths: gameState.levelDeaths,
+        authoredFallback: Array.isArray(authored) ? authored.map(String) : [],
+      });
+    }
 
     this.setupCamera();
     this.setupCollisions();
+
+    audio.unlock();
+    audio.startMusic();
+    this.input.keyboard?.once('keydown', () => {
+      audio.unlock();
+      audio.startMusic();
+    });
+    this.input.once('pointerdown', () => {
+      audio.unlock();
+      audio.startMusic();
+    });
 
     // HUD is a parallel scene so it never scrolls or fades with the camera.
     this.scene.launch(SCENES.HUD, { levelId: def.id });
@@ -110,9 +161,12 @@ export class GameScene extends Phaser.Scene {
     this.bindKeys();
 
     this.events.once('shutdown', () => {
+      audio.stopMusic();
       this.scene.stop(SCENES.HUD);
       this.tuning?.destroy();
       this.tuning = undefined;
+      this.echoCircuit?.destroy();
+      this.echoCircuit = undefined;
     });
   }
 
@@ -126,6 +180,7 @@ export class GameScene extends Phaser.Scene {
 
     this.player.update(time, delta);
     this.carryRiders();
+    this.echoCircuit?.update(delta, this.player.x, this.player.y);
 
     if (this.player.y > this.level.heightPx + 120) this.killPlayer();
   }
@@ -144,14 +199,20 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.level.solids);
     this.physics.add.collider(this.player, this.level.oneways);
     this.physics.add.collider(this.player, this.groups.platforms);
+    this.physics.add.collider(this.player, this.groups.phaseBridges);
 
     this.physics.add.collider(this.groups.enemies, this.level.solids);
     this.physics.add.collider(this.groups.enemies, this.level.oneways);
     this.physics.add.collider(this.groups.enemies, this.groups.platforms);
+    this.physics.add.collider(this.groups.enemies, this.groups.phaseBridges);
     this.physics.add.collider(this.groups.enemies, this.groups.enemies);
 
     this.physics.add.overlap(this.player, this.groups.coins, (_p, object) => {
       this.handleCoin(object as Coin);
+    });
+
+    this.physics.add.overlap(this.player, this.groups.checkpoints, (_p, object) => {
+      this.handleCheckpoint(object as Checkpoint);
     });
 
     this.physics.add.overlap(this.player, this.groups.enemies, (_p, object) => {
@@ -181,7 +242,15 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => this.pauseGame());
     this.input.keyboard?.on('keydown-P', () => this.pauseGame());
     this.input.keyboard?.on('keydown-R', () => {
-      if (!this.finished) this.scene.restart({ levelId: this.levelDef.id });
+      if (!this.finished) this.scene.restart({ levelId: this.levelDef.id, fromCheckpoint: false });
+    });
+    this.input.keyboard?.on('keydown-M', () => {
+      const muted = audio.toggleMute();
+      if (!muted) {
+        audio.unlock();
+        audio.startMusic();
+      }
+      bus.emit('toast', { text: muted ? 'Audio muted (M to unmute)' : 'Audio unmuted' });
     });
     this.input.keyboard?.on('keydown-BACKTICK', () => {
       if (!this.tuning) this.tuning = new TuningPanel(this);
@@ -194,7 +263,23 @@ export class GameScene extends Phaser.Scene {
   private handleCoin(coin: Coin): void {
     if (!coin.collect()) return;
     gameState.addCoin();
-    this.burst(coin.x, coin.y, 0xffd166, 6);
+    if (coin.bonusScore > 0) gameState.addScore(coin.bonusScore);
+    if (coin.isRelic) {
+      gameState.recordRelic();
+      audio.playRelic();
+      this.burst(coin.x, coin.y, 0x7ef2d0, 12);
+      bus.emit('toast', { text: 'Echo Relic decoded! (+50 pts)' });
+    } else {
+      audio.playCoin();
+      this.burst(coin.x, coin.y, 0xffd166, 6);
+    }
+  }
+
+  private handleCheckpoint(checkpoint: Checkpoint): void {
+    if (!checkpoint.activate(this.levelDef.id)) return;
+    audio.playCheckpoint();
+    this.burst(checkpoint.x, checkpoint.y - 12, 0xffd166, 12);
+    bus.emit('toast', { text: 'Checkpoint activated — you will respawn here.' });
   }
 
   private handleEnemy(enemy: Enemy): void {
@@ -206,6 +291,7 @@ export class GameScene extends Phaser.Scene {
     if (stomping) {
       enemy.kill();
       player.bounce();
+      audio.playStomp();
       gameState.addScore(enemy.points);
       this.burst(enemy.x, enemy.y, 0x9a6cff, 8);
       this.cameras.main.shake(70, 0.0035);
@@ -233,23 +319,28 @@ export class GameScene extends Phaser.Scene {
     this.dying = true;
 
     this.player.kill();
+    gameState.recordDeath();
     const alive = gameState.loseLife();
     this.cameras.main.shake(140, 0.009);
 
     this.time.delayedCall(780, () => {
-      if (alive) this.scene.restart({ levelId: this.levelDef.id });
+      if (alive) this.scene.restart({ levelId: this.levelDef.id, fromCheckpoint: true });
       else this.gameOver();
     });
   }
 
   private gameOver(): void {
     if (this.finished) return;
+    audio.stopMusic();
+    audio.playGameOver();
     this.time.delayedCall(120, () => this.finishRun('gameover'));
   }
 
   private completeLevel(): void {
     if (this.finished || this.dying) return;
     this.finished = true;
+    audio.stopMusic();
+    audio.playComplete();
 
     this.player.body.setVelocity(0, 0);
     this.player.body.enable = false;

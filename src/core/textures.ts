@@ -26,6 +26,17 @@ export const TEX = {
   tileGrass: 'tile-grass',
   tileDirt: 'tile-dirt',
   tileOneway: 'tile-oneway',
+  tileRuinTop: 'tile-ruin-top',
+  tileRuinBody: 'tile-ruin-body',
+  tileRuinOneway: 'tile-ruin-oneway',
+  relayDormant: 'relay-dormant',
+  relayActive: 'relay-active',
+  bridgeInactive: 'bridge-inactive',
+  bridgeActive: 'bridge-active',
+  checkpointDormant: 'checkpoint-dormant',
+  checkpointActive: 'checkpoint-active',
+  sentinel: 'sentinel',
+  relic: 'relic',
 } as const;
 
 /** The hero sheet is 8 frames of 32×32, laid out left to right. */
@@ -109,6 +120,44 @@ function drawGrassTop(ctx: Ctx): void {
     ctx.fillRect(x, 9, 3, 3);
     ctx.fillRect(x + 1, 12, 1, 2);
   }
+}
+
+function drawRuinBody(ctx: Ctx): void {
+  ctx.fillStyle = '#252f42';
+  ctx.fillRect(0, 0, 32, 32);
+  ctx.fillStyle = '#1b2231';
+  ctx.fillRect(0, 16, 32, 16);
+  // carved stone bricks
+  ctx.strokeStyle = 'rgba(126, 242, 208, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, 31, 15);
+  ctx.strokeRect(0.5, 16.5, 15, 15);
+  ctx.strokeRect(16.5, 16.5, 15, 15);
+  // subtle glowing rune speck
+  ctx.fillStyle = 'rgba(94, 234, 212, 0.25)';
+  ctx.fillRect(14, 7, 4, 2);
+}
+
+function drawRuinTop(ctx: Ctx): void {
+  drawRuinBody(ctx);
+  ctx.fillStyle = '#384763';
+  ctx.fillRect(0, 0, 32, 8);
+  ctx.fillStyle = '#5eead4';
+  ctx.fillRect(0, 0, 32, 2);
+  ctx.fillStyle = 'rgba(94, 234, 212, 0.35)';
+  ctx.fillRect(4, 5, 6, 2);
+  ctx.fillRect(20, 5, 6, 2);
+}
+
+function drawRuinOneway(ctx: Ctx): void {
+  ctx.clearRect(0, 0, 32, 32);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, 6, 32, 8);
+  ctx.fillStyle = '#5eead4';
+  ctx.fillRect(0, 6, 32, 2);
+  ctx.fillStyle = 'rgba(94, 234, 212, 0.35)';
+  ctx.fillRect(5, 10, 5, 2);
+  ctx.fillRect(22, 10, 5, 2);
 }
 
 function drawOneway(ctx: Ctx): void {
@@ -427,12 +476,209 @@ function drawHero(ctx: Ctx): void {
   for (let i = 0; i < HERO_FRAME_COUNT; i++) drawFrame(i);
 }
 
+/* ----------------------------------------------------- Echo Circuit & cast */
+
+function drawRelay(ctx: Ctx, active: boolean): void {
+  ctx.clearRect(0, 0, 32, 48);
+  // stone pedestal
+  ctx.fillStyle = '#2b3445';
+  rounded(ctx, 4, 38, 24, 10, 2);
+  ctx.fill();
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(6, 38, 20, 3);
+
+  // ancient pillar shaft
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(10, 16, 12, 22);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(11, 16, 4, 22);
+
+  // circuit runes
+  ctx.fillStyle = active ? '#5eead4' : '#64748b';
+  ctx.fillRect(14, 22, 4, 2);
+  ctx.fillRect(15, 24, 2, 10);
+
+  // outer tuning fork prongs
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(6, 8, 4, 14);
+  ctx.fillRect(22, 8, 4, 14);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(7, 8, 2, 12);
+  ctx.fillRect(23, 8, 2, 12);
+
+  // crystal core
+  if (active) {
+    circle(ctx, 16, 12, 8);
+    ctx.fillStyle = 'rgba(94, 234, 212, 0.28)';
+    ctx.fill();
+  }
+  ctx.fillStyle = active ? '#7ef2d0' : '#475569';
+  ctx.beginPath();
+  ctx.moveTo(16, 3);
+  ctx.lineTo(21, 12);
+  ctx.lineTo(16, 21);
+  ctx.lineTo(11, 12);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = active ? '#e0fff8' : '#94a3b8';
+  ctx.beginPath();
+  ctx.moveTo(16, 6);
+  ctx.lineTo(18.5, 12);
+  ctx.lineTo(16, 16);
+  ctx.lineTo(13.5, 12);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawPhaseBridge(ctx: Ctx, active: boolean): void {
+  ctx.clearRect(0, 0, 32, 20);
+  if (!active) {
+    // holographic wireframe dormant bridge
+    ctx.strokeStyle = 'rgba(126, 242, 208, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(1.5, 3.5, 29, 13);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(126, 242, 208, 0.10)';
+    ctx.fillRect(2, 4, 28, 12);
+    return;
+  }
+
+  // glowing solidified harmonic bridge
+  ctx.fillStyle = 'rgba(45, 212, 191, 0.35)';
+  ctx.fillRect(0, 1, 32, 18);
+  ctx.fillStyle = '#14b8a6';
+  rounded(ctx, 0, 3, 32, 14, 3);
+  ctx.fill();
+  ctx.fillStyle = '#7ef2d0';
+  ctx.fillRect(0, 3, 32, 4);
+  ctx.fillStyle = '#d8fff4';
+  ctx.fillRect(2, 4, 28, 2);
+  // energy circuit nodes
+  ctx.fillStyle = '#0f766e';
+  ctx.fillRect(6, 10, 4, 3);
+  ctx.fillRect(22, 10, 4, 3);
+}
+
+function drawCheckpoint(ctx: Ctx, active: boolean): void {
+  ctx.clearRect(0, 0, 32, 48);
+  // base slab
+  ctx.fillStyle = '#2d3748';
+  ctx.fillRect(5, 40, 22, 8);
+  ctx.fillStyle = '#4a5568';
+  ctx.fillRect(7, 37, 18, 4);
+
+  // obelisk body
+  ctx.fillStyle = '#3b475c';
+  ctx.beginPath();
+  ctx.moveTo(10, 37);
+  ctx.lineTo(12, 10);
+  ctx.lineTo(16, 4);
+  ctx.lineTo(20, 10);
+  ctx.lineTo(22, 37);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#52627a';
+  ctx.beginPath();
+  ctx.moveTo(12, 37);
+  ctx.lineTo(13, 11);
+  ctx.lineTo(16, 6);
+  ctx.lineTo(16, 37);
+  ctx.closePath();
+  ctx.fill();
+
+  // rune core
+  if (active) {
+    circle(ctx, 16, 20, 9);
+    ctx.fillStyle = 'rgba(255, 209, 102, 0.32)';
+    ctx.fill();
+  }
+  ctx.fillStyle = active ? '#ffd166' : '#64748b';
+  ctx.beginPath();
+  ctx.moveTo(16, 13);
+  ctx.lineTo(20, 20);
+  ctx.lineTo(16, 27);
+  ctx.lineTo(12, 20);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = active ? '#fff7d6' : '#94a3b8';
+  ctx.fillRect(15, 17, 2, 6);
+}
+
+function drawSentinel(ctx: Ctx): void {
+  ctx.clearRect(0, 0, 64, 32);
+  const frame = (ox: number, pulse: number) => {
+    // outer energy ring
+    ctx.strokeStyle = pulse ? '#7ef2d0' : '#38bdf8';
+    ctx.lineWidth = 2;
+    circle(ctx, ox + 16, 16, 11);
+    ctx.stroke();
+
+    // metallic shell
+    ctx.fillStyle = '#25324a';
+    circle(ctx, ox + 16, 16, 9);
+    ctx.fill();
+    ctx.fillStyle = '#3b5175';
+    circle(ctx, ox + 16, 14, 6);
+    ctx.fill();
+
+    // side fins
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(ox + 2, 14, 4, 4);
+    ctx.fillRect(ox + 26, 14, 4, 4);
+
+    // glowing core eye
+    ctx.fillStyle = pulse ? '#ffd166' : '#ff6b6b';
+    circle(ctx, ox + 16, 16, 3.5);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    circle(ctx, ox + 15, 15, 1.2);
+    ctx.fill();
+  };
+  frame(0, 0);
+  frame(32, 1);
+}
+
+function drawRelic(ctx: Ctx): void {
+  ctx.clearRect(0, 0, 24, 24);
+  circle(ctx, 12, 12, 10);
+  ctx.fillStyle = 'rgba(126, 242, 208, 0.22)';
+  ctx.fill();
+
+  ctx.fillStyle = '#14b8a6';
+  ctx.beginPath();
+  ctx.moveTo(12, 2);
+  ctx.lineTo(20, 12);
+  ctx.lineTo(12, 22);
+  ctx.lineTo(4, 12);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#7ef2d0';
+  ctx.beginPath();
+  ctx.moveTo(12, 4);
+  ctx.lineTo(17, 12);
+  ctx.lineTo(12, 19);
+  ctx.lineTo(7, 12);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(10, 7, 2, 5);
+}
+
 /* ------------------------------------------------------------------- entry */
 
 export function createGameTextures(scene: Phaser.Scene): void {
   makeCanvas(scene, TEX.tileDirt, 32, 32, drawDirt);
   makeCanvas(scene, TEX.tileGrass, 32, 32, drawGrassTop);
   makeCanvas(scene, TEX.tileOneway, 32, 32, drawOneway);
+  makeCanvas(scene, TEX.tileRuinBody, 32, 32, drawRuinBody);
+  makeCanvas(scene, TEX.tileRuinTop, 32, 32, drawRuinTop);
+  makeCanvas(scene, TEX.tileRuinOneway, 32, 32, drawRuinOneway);
   makeCanvas(scene, TEX.spike, 32, 32, drawSpike);
   makeCanvas(scene, TEX.spring, 32, 32, drawSpring);
   makeCanvas(scene, TEX.platform, 96, 24, drawPlatform);
@@ -440,6 +686,14 @@ export function createGameTextures(scene: Phaser.Scene): void {
   makeCanvas(scene, TEX.goal, 32, 96, drawGoal);
   makeCanvas(scene, TEX.npc, 32, 32, drawNpc);
   makeCanvas(scene, TEX.walker, 64, 32, drawWalker);
+  makeCanvas(scene, TEX.relayDormant, 32, 48, (ctx) => drawRelay(ctx, false));
+  makeCanvas(scene, TEX.relayActive, 32, 48, (ctx) => drawRelay(ctx, true));
+  makeCanvas(scene, TEX.bridgeInactive, 32, 20, (ctx) => drawPhaseBridge(ctx, false));
+  makeCanvas(scene, TEX.bridgeActive, 32, 20, (ctx) => drawPhaseBridge(ctx, true));
+  makeCanvas(scene, TEX.checkpointDormant, 32, 48, (ctx) => drawCheckpoint(ctx, false));
+  makeCanvas(scene, TEX.checkpointActive, 32, 48, (ctx) => drawCheckpoint(ctx, true));
+  makeCanvas(scene, TEX.sentinel, 64, 32, drawSentinel);
+  makeCanvas(scene, TEX.relic, 24, 24, drawRelic);
   makeCanvas(scene, TEX.particle, 8, 8, (ctx) => {
     circle(ctx, 4, 4, 4);
     ctx.fillStyle = '#ffffff';
@@ -453,6 +707,7 @@ export function createGameTextures(scene: Phaser.Scene): void {
   addStripFrames(scene, TEX.hero, HERO_FRAME_COUNT, HERO_FRAME_SIZE);
 
   addStripFrames(scene, TEX.walker, 2, 32);
+  addStripFrames(scene, TEX.sentinel, 2, 32);
 }
 
 function addStripFrames(scene: Phaser.Scene, key: string, count: number, size: number): void {

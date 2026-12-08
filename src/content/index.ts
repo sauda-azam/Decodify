@@ -1,8 +1,13 @@
 import { registerEntity } from '@/core/Registry';
+import { Checkpoint } from '@/entities/Checkpoint';
 import { Coin } from '@/entities/Coin';
 import { Goal } from '@/entities/Goal';
+import { HarmonicRelay } from '@/entities/HarmonicRelay';
 import { MovingPlatform } from '@/entities/MovingPlatform';
 import { Npc } from '@/entities/Npc';
+import { PhaseBridge } from '@/entities/PhaseBridge';
+import { Relic } from '@/entities/Relic';
+import { EchoSentinel } from '@/entities/enemies/EchoSentinel';
 import { Walker } from '@/entities/enemies/Walker';
 
 /**
@@ -47,15 +52,30 @@ registerEntity('npc.keeper', (scene, spec) => {
 
 /* ------------------------------------------------- PARTICIPANT ZONE ___ */
 
-// TODO(workshop): register your NPC here (challenge 1).
-// TODO(workshop): register your enemy here (challenge 2).
-// TODO(workshop): register your collectible here (challenge 6).
-//
-// One line each. The walkthroughs are in docs/CHALLENGES.md.
-//
-// Pattern:
-//   import { MyThing } from '@/entities/MyThing';
-//   registerEntity('my.thing', (scene, spec) => new MyThing(scene, spec.x, spec.y));
+registerEntity('relay.harmonic', (scene, spec) => {
+  return new HarmonicRelay(scene, spec.x, spec.y, {
+    channel: typeof spec.channel === 'string' ? spec.channel : 'a',
+    durationMs: typeof spec.durationMs === 'number' ? spec.durationMs : 6000,
+  });
+});
+
+registerEntity('bridge.phase', (scene, spec) => {
+  return new PhaseBridge(scene, spec.x, spec.y, {
+    channel: typeof spec.channel === 'string' ? spec.channel : 'a',
+    widthTiles: typeof spec.widthTiles === 'number' ? spec.widthTiles : 3,
+  });
+});
+
+registerEntity('checkpoint', (scene, spec) => new Checkpoint(scene, spec.x, spec.y));
+
+registerEntity('relic', (scene, spec) => new Relic(scene, spec.x, spec.y));
+
+registerEntity('enemy.sentinel', (scene, spec) => {
+  return new EchoSentinel(scene, spec.x, spec.y, {
+    range: typeof spec.range === 'number' ? spec.range : 3.5,
+    speed: typeof spec.speed === 'number' ? spec.speed : 78,
+  });
+});
 
 /**
  * A second NPC type. Copy this pattern for your own characters.
