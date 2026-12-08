@@ -77,6 +77,11 @@ export interface GameEvents {
   'game:over': { levelId: string; coins: number; score: number };
   toast: { text: string };
   'tuning:changed': { key: string; value: number };
+  'relay:activated': { channel: string; durationMs: number; remainingMs: number };
+  'relay:expired': { channel: string };
+  'relay:prompt': { visible: boolean; channel?: string };
+  'checkpoint:activated': { levelId: string; x: number; y: number };
+  'audio:muted': { muted: boolean };
 }
 
 /** Result handed to the ResultScene. */

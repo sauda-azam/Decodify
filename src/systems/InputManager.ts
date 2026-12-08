@@ -10,13 +10,15 @@ const LEFT_KEYS = ['ArrowLeft', 'KeyA'];
 const RIGHT_KEYS = ['ArrowRight', 'KeyD'];
 const DOWN_KEYS = ['ArrowDown', 'KeyS'];
 const JUMP_KEYS = ['Space', 'KeyZ', 'KeyW', 'ArrowUp'];
+const INTERACT_KEYS = ['KeyE'];
 
-const CAPTURED = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...DOWN_KEYS, ...JUMP_KEYS]);
+const CAPTURED = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...DOWN_KEYS, ...JUMP_KEYS, ...INTERACT_KEYS]);
 
 class InputManager {
   private held = new Set<string>();
   private jumpQueued = false;
-  private touch = { left: false, right: false, jump: false };
+  private interactQueued = false;
+  private touch = { left: false, right: false, jump: false, interact: false };
 
   constructor() {
     if (typeof window === 'undefined') return;
@@ -31,6 +33,7 @@ class InputManager {
       if (event.repeat) return;
       this.held.add(event.code);
       if (JUMP_KEYS.includes(event.code)) this.jumpQueued = true;
+      if (INTERACT_KEYS.includes(event.code)) this.interactQueued = true;
     }
   };
 
@@ -43,7 +46,7 @@ class InputManager {
 
   private onBlur = (): void => {
     this.held.clear();
-    this.touch.left = this.touch.right = this.touch.jump = false;
+    this.touch.left = this.touch.right = this.touch.jump = this.touch.interact = false;
   };
 
   get left(): boolean {
@@ -73,15 +76,24 @@ class InputManager {
     return true;
   }
 
+  /** Returns true exactly once per interact press (`E`). */
+  consumeInteract(): boolean {
+    if (!this.interactQueued) return false;
+    this.interactQueued = false;
+    return true;
+  }
+
   /** Called by on-screen touch buttons. */
-  setTouch(action: 'left' | 'right' | 'jump', down: boolean): void {
+  setTouch(action: 'left' | 'right' | 'jump' | 'interact', down: boolean): void {
     this.touch[action] = down;
     if (action === 'jump' && down) this.jumpQueued = true;
+    if (action === 'interact' && down) this.interactQueued = true;
   }
 
   /** Drop transient state between levels so a held key does not leak. */
   clearTransient(): void {
     this.jumpQueued = false;
+    this.interactQueued = false;
   }
 
   destroy(): void {

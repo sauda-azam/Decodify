@@ -25,6 +25,17 @@ export function registerAnimations(scene: Phaser.Scene, spec: PlayerSpec): void 
     6,
     -1,
   );
+
+  create(
+    scene,
+    'sentinel-hover',
+    [
+      { key: TEX.sentinel, frame: 0 },
+      { key: TEX.sentinel, frame: 1 },
+    ],
+    5,
+    -1,
+  );
 }
 
 function create(
