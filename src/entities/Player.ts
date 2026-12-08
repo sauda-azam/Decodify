@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { DEPTH } from '@/config/game';
 import { TUNING } from '@/config/physics';
+import { audio } from '@/core/audio';
+import { TEX } from '@/core/textures';
 import { input } from '@/systems/InputManager';
 import { approach } from '@/utils/math';
 import type { PlayerSpec } from '@/content/player';
@@ -38,6 +40,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private jumpCutDone = true;
   private invulnUntil = 0;
   private facing = 1;
+  private wasOnGround = false;
+  private peakFallSpeed = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, spec: PlayerSpec) {
     super(scene, x, y, spec.texture, spec.anims.idle[0] ?? 0);
@@ -68,6 +72,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const dt = Math.min(delta, 40) / 1000;
     const onGround = this.body.blocked.down;
 
+    if (!onGround) {
+      this.peakFallSpeed = Math.max(this.peakFallSpeed, this.body.velocity.y);
+    } else if (!this.wasOnGround) {
+      if (this.peakFallSpeed > 150) {
+        audio.playLand();
+        this.spawnDust(5);
+        this.squash(1.16, 0.86, 90);
+      }
+      this.peakFallSpeed = 0;
+    }
+    this.wasOnGround = onGround;
+
     // Terminal velocity is enforced here so the tuning panel can change it.
     this.body.setMaxVelocity(TUNING.maxRun * 2.2, TUNING.maxFall);
 
@@ -96,9 +112,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.buffer = 0;
         this.coyote = 0;
         this.jumpCutDone = false;
+        audio.playJump();
+        this.spawnDust(4);
+        this.squash(0.86, 1.15, 110);
       } else if (this.tryAirJump()) {
         this.buffer = 0;
         this.jumpCutDone = false;
+        audio.playJump();
+        this.squash(0.88, 1.12, 100);
       }
     }
 
@@ -142,6 +163,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   springBounce(): void {
     this.body.setVelocityY(-TUNING.springVelocity);
     this.jumpCutDone = false;
+    audio.playSpring();
+    this.squash(0.82, 1.22, 140);
   }
 
   /**
@@ -154,9 +177,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const away = this.x < fromX ? -1 : 1;
     this.body.setVelocity(away * TUNING.knockbackX, -TUNING.knockbackY);
     this.play(PLAYER_ANIM.hurt, true);
+    audio.playHurt();
 
     this.setTint(0xff8a8a);
-    this.scene.time.delayedCall(150, () => this.clearTint());
+    this.scene.time.delayedCall(150, () => {
+      if (this.active) this.clearTint();
+    });
     return true;
   }
 
@@ -164,10 +190,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   kill(): void {
     if (this.dead) return;
     this.dead = true;
+    this.setScale(1);
     this.body.checkCollision.none = true;
     this.body.setVelocity(0, -260);
     this.body.setAllowGravity(true);
     this.play(PLAYER_ANIM.hurt, true);
+    audio.playHurt();
     this.setTint(0xff6b6b);
     this.scene.tweens.add({
       targets: this,
@@ -176,5 +204,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       duration: 550,
       delay: 120,
     });
+  }
+
+  private squash(scaleX: number, scaleY: number, duration: number): void {
+    this.scene.tweens.killTweensOf(this);
+    this.setScale(scaleX, scaleY);
+    this.scene.tweens.add({
+      targets: this,
+      scaleX: 1,
+      scaleY: 1,
+      duration,
+      ease: 'Quad.easeOut',
+    });
+  }
+
+  private spawnDust(count: number): void {
+    const emitter = this.scene.add.particles(this.x, this.body.bottom - 2, TEX.particle, {
+      speed: { min: 20, max: 70 },
+      angle: { min: 195, max: 345 },
+      lifespan: 240,
+      scale: { start: 0.55, end: 0 },
+      alpha: { start: 0.7, end: 0 },
+      tint: 0xdbe7ff,
+      emitting: false,
+    });
+    emitter.setDepth(DEPTH.effects);
+    emitter.explode(count);
+    this.scene.time.delayedCall(320, () => emitter.destroy());
   }
 }
