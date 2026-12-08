@@ -1,7 +1,14 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
 import { TEX } from '@/core/textures';
-import { channelColor } from '@/entities/PhaseBridge';
+import {
+  RELAY_MIN_DURATION_MS,
+  RELAY_WARN_COLOR,
+  RELAY_WARNING_WINDOW_MS,
+  channelColor,
+  channelHex,
+  normalizeChannel,
+} from '@/systems/EchoCircuitState';
 import type { GameScene } from '@/scenes/GameScene';
 
 export interface HarmonicRelayOptions {
@@ -32,8 +39,8 @@ export class HarmonicRelay extends Phaser.Physics.Arcade.Image {
     // Texture is 32x48; shifting y by -8 sits the pedestal flush on the floor tile.
     super(scene, x, y - 8, TEX.relayDormant);
 
-    this.channel = String(options.channel ?? 'a').toLowerCase();
-    this.durationMs = Math.max(2000, Number(options.durationMs ?? 6000));
+    this.channel = normalizeChannel(options.channel ?? 'a');
+    this.durationMs = Math.max(RELAY_MIN_DURATION_MS, Number(options.durationMs ?? 6000));
 
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
@@ -43,7 +50,7 @@ export class HarmonicRelay extends Phaser.Physics.Arcade.Image {
     scene.groups.relays.add(this);
 
     const accent = channelColor(this.channel);
-    const hexAccent = `#${accent.toString(16).padStart(6, '0')}`;
+    const hexAccent = channelHex(this.channel);
 
     this.channelBadge = scene.add
       .text(x, this.y + 26, `CH-${this.channel.toUpperCase()}`, {
@@ -61,7 +68,7 @@ export class HarmonicRelay extends Phaser.Physics.Arcade.Image {
         fontSize: '11px',
         fontStyle: 'bold',
         color: '#0b1220',
-        backgroundColor: '#7ef2d0',
+        backgroundColor: hexAccent,
         padding: { x: 6, y: 3 },
       })
       .setOrigin(0.5, 1)
@@ -90,6 +97,7 @@ export class HarmonicRelay extends Phaser.Physics.Arcade.Image {
     });
 
     this.once('destroy', () => {
+      this.scene?.tweens.killTweensOf(this);
       this.promptBadge.destroy();
       this.channelBadge.destroy();
       this.barBg.destroy();
@@ -97,9 +105,14 @@ export class HarmonicRelay extends Phaser.Physics.Arcade.Image {
     });
   }
 
+  distanceSqTo(px: number, py: number): number {
+    const dx = px - this.x;
+    const dy = py - this.y;
+    return dx * dx + dy * dy;
+  }
+
   isPlayerInRange(px: number, py: number): boolean {
-    const dist = Math.hypot(px - this.x, py - this.y);
-    const nearby = dist <= INTERACT_RADIUS;
+    const nearby = this.distanceSqTo(px, py) <= INTERACT_RADIUS * INTERACT_RADIUS;
     if (nearby !== this.playerNearby) {
       this.playerNearby = nearby;
       this.promptBadge.setVisible(nearby);
@@ -112,6 +125,8 @@ export class HarmonicRelay extends Phaser.Physics.Arcade.Image {
     if (active !== this.activeVisual) {
       this.activeVisual = active;
       this.setTexture(active ? TEX.relayActive : TEX.relayDormant);
+      if (active) this.setTint(channelColor(this.channel));
+      else this.clearTint();
       this.barBg.setVisible(active);
       this.barFill.setVisible(active);
     }
@@ -119,8 +134,8 @@ export class HarmonicRelay extends Phaser.Physics.Arcade.Image {
     if (active) {
       const ratio = Phaser.Math.Clamp(remainingMs / Math.max(1, totalMs), 0, 1);
       this.barFill.width = Math.max(1, 32 * ratio);
-      const warn = remainingMs <= 1600;
-      this.barFill.setFillStyle(warn ? 0xffb703 : channelColor(this.channel), 1);
+      const warn = remainingMs <= RELAY_WARNING_WINDOW_MS;
+      this.barFill.setFillStyle(warn ? RELAY_WARN_COLOR : channelColor(this.channel), 1);
       this.promptBadge.setY(this.y - 38);
     } else {
       this.promptBadge.setY(this.y - 34);

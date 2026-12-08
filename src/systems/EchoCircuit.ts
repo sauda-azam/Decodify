@@ -2,23 +2,18 @@ import Phaser from 'phaser';
 import { DEPTH } from '@/config/game';
 import { bus } from '@/core/EventBus';
 import type { HarmonicRelay } from '@/entities/HarmonicRelay';
-import { channelColor, type PhaseBridge } from '@/entities/PhaseBridge';
+import type { PhaseBridge } from '@/entities/PhaseBridge';
+import { EchoCircuitState, channelColor } from '@/systems/EchoCircuitState';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import type { GameScene } from '@/scenes/GameScene';
-
-interface ChannelTimer {
-  remainingMs: number;
-  durationMs: number;
-  lastWarnBeepBucket: number;
-}
 
 /**
  * Coordinates HarmonicRelays, PhaseBridges, conduit visuals, and proximity
  * interaction (`E`) within a single GameScene lifecycle.
  */
 export class EchoCircuit {
-  private channels = new Map<string, ChannelTimer>();
+  private state = new EchoCircuitState();
   private tetherGraphics: Phaser.GameObjects.Graphics;
   private promptChannel: string | null = null;
   private onPulseCallback?: (channel: string, x: number, y: number) => void;
@@ -37,26 +32,22 @@ export class EchoCircuit {
   }
 
   activate(channel: string, durationMs: number, originX?: number, originY?: number): void {
-    const key = channel.toLowerCase();
-    this.channels.set(key, {
-      remainingMs: durationMs,
-      durationMs,
-      lastWarnBeepBucket: -1,
-    });
+    const timer = this.state.activate(channel, durationMs);
 
     for (const child of this.scene.groups.phaseBridges.getChildren()) {
       const bridge = child as PhaseBridge;
-      if (bridge.channel === key) bridge.activate();
+      if (bridge.channel === timer.channel) bridge.activate();
     }
 
-    bus.emit('relay:activated', {
-      channel: key,
-      durationMs,
-      remainingMs: durationMs,
-    });
+    const primary = this.state.getPrimary() ?? {
+      channel: timer.channel,
+      durationMs: timer.durationMs,
+      remainingMs: timer.remainingMs,
+    };
+    bus.emit('relay:activated', primary);
 
     if (originX !== undefined && originY !== undefined) {
-      this.onPulseCallback?.(key, originX, originY);
+      this.onPulseCallback?.(timer.channel, originX, originY);
     }
   }
 
@@ -64,11 +55,16 @@ export class EchoCircuit {
     const relays = this.scene.groups.relays.getChildren() as HarmonicRelay[];
     const bridges = this.scene.groups.phaseBridges.getChildren() as PhaseBridge[];
 
-    // 1. Proximity check + interact trigger (`E`)
+    // 1. Proximity check (nearest relay wins) + interact trigger (`E`)
     let nearestRelay: HarmonicRelay | null = null;
+    let nearestDistSq = Infinity;
     for (const relay of relays) {
       if (relay.isPlayerInRange(playerX, playerY)) {
-        nearestRelay = relay;
+        const distSq = relay.distanceSqTo(playerX, playerY);
+        if (distSq < nearestDistSq) {
+          nearestDistSq = distSq;
+          nearestRelay = relay;
+        }
       }
     }
 
@@ -92,46 +88,39 @@ export class EchoCircuit {
       );
     }
 
-    // 2. Tick active channels & warn before expiration
-    for (const [channel, state] of [...this.channels.entries()]) {
-      state.remainingMs -= delta;
-      if (state.remainingMs <= 0) {
-        this.channels.delete(channel);
-        for (const bridge of bridges) {
-          if (bridge.channel === channel) bridge.beginGraceDeactivate();
-        }
-        bus.emit('relay:expired', { channel });
-        continue;
-      }
+    // 2. Tick active channels, apply warning flashes, & expire finished channels
+    const stepResult = this.state.step(delta);
 
-      if (state.remainingMs <= 1600) {
-        const bucket = Math.floor(state.remainingMs / 400);
-        if (bucket !== state.lastWarnBeepBucket) {
-          state.lastWarnBeepBucket = bucket;
-          this.onWarnTickCallback?.();
-        }
-        const flashAmber = Math.floor(state.remainingMs / 170) % 2 === 0;
-        for (const bridge of bridges) {
-          if (bridge.channel === channel) bridge.setWarning(flashAmber);
-        }
+    for (const channel of stepResult.expired) {
+      for (const bridge of bridges) {
+        if (bridge.channel === channel) bridge.beginGraceDeactivate();
       }
+      bus.emit('relay:expired', { channel });
+    }
 
-      bus.emit('relay:activated', {
-        channel,
-        durationMs: state.durationMs,
-        remainingMs: state.remainingMs,
-      });
+    for (const warn of stepResult.warnings) {
+      if (warn.beep) this.onWarnTickCallback?.();
+      for (const bridge of bridges) {
+        if (bridge.channel === warn.channel) bridge.setWarning(warn.flash);
+      }
+    }
+
+    if (stepResult.primary) {
+      bus.emit('relay:activated', stepResult.primary);
     }
 
     // 3. Sync relay visuals & draw conduit tethers
     this.tetherGraphics.clear();
     for (const relay of relays) {
-      const state = this.channels.get(relay.channel);
-      relay.syncChannelState(state?.remainingMs ?? 0, state?.durationMs ?? relay.durationMs);
+      const channelTimer = this.state.getChannel(relay.channel);
+      relay.syncChannelState(
+        channelTimer?.remainingMs ?? 0,
+        channelTimer?.durationMs ?? relay.durationMs,
+      );
 
-      const active = Boolean(state && state.remainingMs > 0);
+      const active = Boolean(channelTimer && channelTimer.remainingMs > 0);
       const color = channelColor(relay.channel);
-      const alpha = active ? 0.42 : 0.14;
+      const alpha = active ? 0.48 : 0.16;
 
       for (const bridge of bridges) {
         if (bridge.channel !== relay.channel) continue;
@@ -163,7 +152,7 @@ export class EchoCircuit {
   }
 
   destroy(): void {
-    this.channels.clear();
+    this.state.clear();
     this.tetherGraphics.destroy();
   }
 }

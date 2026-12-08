@@ -534,29 +534,29 @@ function drawRelay(ctx: Ctx, active: boolean): void {
 function drawPhaseBridge(ctx: Ctx, active: boolean): void {
   ctx.clearRect(0, 0, 32, 20);
   if (!active) {
-    // holographic wireframe dormant bridge
-    ctx.strokeStyle = 'rgba(126, 242, 208, 0.45)';
+    // Neutral holographic wireframe tinted per-channel in PhaseBridge
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 3]);
     ctx.strokeRect(1.5, 3.5, 29, 13);
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(126, 242, 208, 0.10)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.fillRect(2, 4, 28, 12);
     return;
   }
 
-  // glowing solidified harmonic bridge
-  ctx.fillStyle = 'rgba(45, 212, 191, 0.35)';
+  // Neutral luminance bridge tinted by channelColor(channel) in PhaseBridge
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
   ctx.fillRect(0, 1, 32, 18);
-  ctx.fillStyle = '#14b8a6';
+  ctx.fillStyle = '#c8d6e5';
   rounded(ctx, 0, 3, 32, 14, 3);
   ctx.fill();
-  ctx.fillStyle = '#7ef2d0';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 3, 32, 4);
-  ctx.fillStyle = '#d8fff4';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
   ctx.fillRect(2, 4, 28, 2);
   // energy circuit nodes
-  ctx.fillStyle = '#0f766e';
+  ctx.fillStyle = '#64748b';
   ctx.fillRect(6, 10, 4, 3);
   ctx.fillRect(22, 10, 4, 3);
 }

@@ -3,7 +3,13 @@ import { DEPTH, GAME, SCENES } from '@/config/game';
 import { audio } from '@/core/audio';
 import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
-import { channelColor } from '@/entities/PhaseBridge';
+import {
+  RELAY_WARNING_WINDOW_MS,
+  RELAY_WARN_COLOR,
+  RELAY_WARN_HEX,
+  channelColor,
+  channelHex,
+} from '@/systems/EchoCircuitState';
 import { getLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { TouchControls } from '@/ui/TouchControls';
@@ -218,12 +224,12 @@ export class HudScene extends Phaser.Scene {
 
   private updateCircuitBar(channel: string, durationMs: number, remainingMs: number): void {
     const ratio = Phaser.Math.Clamp(remainingMs / Math.max(1, durationMs), 0, 1);
-    const warn = remainingMs <= 1600;
-    const color = warn ? 0xffb703 : channelColor(channel);
+    const warn = remainingMs <= RELAY_WARNING_WINDOW_MS;
+    const color = warn ? RELAY_WARN_COLOR : channelColor(channel);
     this.circuitContainer.setVisible(true);
     this.circuitLabel
       .setText(`CH-${channel.toUpperCase()}  ${(remainingMs / 1000).toFixed(1)}s`)
-      .setColor(warn ? '#ffb703' : '#7ef2d0');
+      .setColor(warn ? RELAY_WARN_HEX : channelHex(channel));
     this.circuitBarFill.width = Math.max(2, 128 * ratio);
     this.circuitBarFill.setFillStyle(color, 1);
   }
