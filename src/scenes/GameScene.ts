@@ -331,9 +331,16 @@ export class GameScene extends Phaser.Scene {
 
   private gameOver(): void {
     if (this.finished) return;
+    const alreadyDead = this.player.dead;
+    this.dying = true;
+    if (!alreadyDead) {
+      this.player.kill();
+      gameState.recordDeath();
+      this.cameras.main.shake(140, 0.009);
+    }
     audio.stopMusic();
     audio.playGameOver();
-    this.time.delayedCall(120, () => this.finishRun('gameover'));
+    this.time.delayedCall(alreadyDead ? 120 : 650, () => this.finishRun('gameover'));
   }
 
   private completeLevel(): void {

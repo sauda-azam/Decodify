@@ -41,11 +41,12 @@ class GameState {
   /** Entering a new level keeps lives/score, resets per-level counters. */
   startLevel(levelId: string, preserveCheckpoint = false): void {
     const sameLevel = this.currentLevelId === levelId;
+    const keepCheckpointState = sameLevel && preserveCheckpoint;
     this.currentLevelId = levelId;
-    this.levelCoins = 0;
-    this.relaysActivated = 0;
-    this.relicsCollected = 0;
-    if (!sameLevel || !preserveCheckpoint) {
+    if (!keepCheckpointState) {
+      this.levelCoins = 0;
+      this.relaysActivated = 0;
+      this.relicsCollected = 0;
       this.checkpoint = null;
     }
     if (!sameLevel) {

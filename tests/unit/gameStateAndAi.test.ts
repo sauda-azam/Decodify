@@ -8,18 +8,24 @@ describe('GameState checkpoints and run tracking', () => {
     vi.restoreAllMocks();
   });
 
-  it('preserves checkpoint on same-level death respawn and clears on fresh start', () => {
+  it('preserves checkpoint, levelCoins, and relics on respawn and clears on fresh start', () => {
     gameState.startRun('2-1');
+    gameState.addCoin();
+    gameState.recordRelic();
     expect(gameState.setCheckpoint('2-1', 420, 380)).toBe(true);
     expect(gameState.isCheckpointAt('2-1', 420, 380)).toBe(true);
 
-    // Respawn keeps checkpoint
+    // Respawn keeps checkpoint and per-level stats collected before death
     gameState.startLevel('2-1', true);
     expect(gameState.checkpoint).toEqual({ levelId: '2-1', x: 420, y: 380 });
+    expect(gameState.levelCoins).toBe(1);
+    expect(gameState.relicsCollected).toBe(1);
 
-    // Full restart clears checkpoint
+    // Full restart clears checkpoint and per-level stats
     gameState.startLevel('2-1', false);
     expect(gameState.checkpoint).toBeNull();
+    expect(gameState.levelCoins).toBe(0);
+    expect(gameState.relicsCollected).toBe(0);
   });
 
   it('clears checkpoint when transitioning to a different stage', () => {

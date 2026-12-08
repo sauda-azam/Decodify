@@ -24,6 +24,16 @@ export default defineConfig(({ mode }) => {
           target: env.FREELLMAPI_URL || 'http://localhost:3001',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/llm/, ''),
+          configure: (proxy) => {
+            proxy.on('error', (_err, _req, res) => {
+              // When no local AI gateway is running, return an empty 200 payload
+              // so browser clients fall back deterministically with zero console 502 errors.
+              if ('writeHead' in res && !res.headersSent) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ choices: [], offline: true }));
+              }
+            });
+          },
         },
       },
     },

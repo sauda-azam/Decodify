@@ -50,11 +50,22 @@ export function aiConfig(): AiConfig {
   };
 }
 
+function shouldSkipStaticAiFetch(): boolean {
+  if (typeof window === 'undefined') return false;
+  const hasExplicitEndpoint = Boolean(env('VITE_AI_BASE_URL') || env('VITE_AI_API_KEY'));
+  if (hasExplicitEndpoint) return false;
+  const host = window.location?.hostname ?? '';
+  const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  return Boolean(import.meta.env?.PROD) && !isLocal;
+}
+
 /**
  * Ask the gateway for plain text. Returns `null` for every failure (offline,
  * CORS, timeout, bad status, empty reply) so callers can fall back silently.
  */
 export async function ask(prompt: string, options: AskOptions = {}): Promise<string | null> {
+  if (shouldSkipStaticAiFetch()) return null;
+
   const { baseUrl, apiKey, model } = aiConfig();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
