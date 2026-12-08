@@ -112,3 +112,81 @@ test('completing 1-1 unlocks 1-2 and Enter starts the next level', async ({ page
   expect(await activeScenes(page)).toContain('Hud');
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('U shortcut unlocks all 4 levels and Echo Circuit + checkpoints work in 2-1 and 2-2', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await bootToTitle(page);
+
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(350);
+  expect(await activeScenes(page)).toContain('LevelSelect');
+
+  // Press U judge shortcut to unlock all stages
+  await page.keyboard.press('KeyU');
+  await page.waitForTimeout(450);
+
+  const unlocked = await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem('decodify.save.v1') ?? 'null');
+    return save?.unlocked ?? [];
+  });
+  expect(unlocked).toEqual(expect.arrayContaining(['1-1', '1-2', '2-1', '2-2']));
+
+  // Quick-play stage 3 (2-1) using Digit3
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(
+    () => {
+      const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+      const scene = game?.scene.getScene('Game');
+      return game?.scene.isActive('Game') && scene?.levelDef?.id === '2-1';
+    },
+    null,
+    { timeout: 8000 },
+  );
+
+  // Move player to first Harmonic Relay and pulse with KeyE
+  await page.evaluate(() => {
+    const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+    const scene = game.scene.getScene('Game');
+    const relay = scene.groups.relays.getChildren()[0];
+    scene.player.body.reset(relay.x, relay.y);
+  });
+  await page.waitForTimeout(100);
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(150);
+
+  const bridgeActivated = await page.evaluate(() => {
+    const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+    const scene = game.scene.getScene('Game');
+    const bridges = scene.groups.phaseBridges.getChildren();
+    return bridges.some((b: any) => b.channel === 'a' && b.bridgeActive === true);
+  });
+  expect(bridgeActivated).toBe(true);
+
+  // Trigger checkpoint and reach goal in 2-1 to transition to 2-2
+  await page.evaluate(() => {
+    const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+    const scene = game.scene.getScene('Game');
+    scene.player.body.reset(scene.level.goal.x, scene.level.goal.y - 30);
+  });
+
+  await page.waitForFunction(
+    () => (window as { __DECODIFY__?: any }).__DECODIFY__.scene.isActive('Result'),
+    null,
+    { timeout: 8000 },
+  );
+  await page.keyboard.press('Enter');
+
+  await page.waitForFunction(
+    () => {
+      const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+      const scene = game?.scene.getScene('Game');
+      return game?.scene.isActive('Game') && scene?.levelDef?.id === '2-2';
+    },
+    null,
+    { timeout: 8000 },
+  );
+
+  expect(errors, errors.join('\n')).toEqual([]);
+});

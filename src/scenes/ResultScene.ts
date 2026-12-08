@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
+import { audio } from '@/core/audio';
 import { bus } from '@/core/EventBus';
 import { getLevel, nextLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
@@ -21,14 +22,21 @@ export class ResultScene extends Phaser.Scene {
     const level = getLevel(data.levelId);
     const next = nextLevel(data.levelId);
     const best = save.bestFor(data.levelId);
+    this.cameras.main.fadeIn(200, 0, 0, 0);
 
     this.add
       .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, complete ? 0x10251c : 0x26141a, 0.92)
       .setOrigin(0)
       .setDepth(DEPTH.background);
 
+    const headline = complete
+      ? next
+        ? 'LEVEL COMPLETE'
+        : 'WORLD DECODED!'
+      : 'GAME OVER';
+
     this.add
-      .text(GAME.WIDTH / 2, 118, complete ? 'LEVEL COMPLETE' : 'GAME OVER', {
+      .text(GAME.WIDTH / 2, 118, headline, {
         fontFamily: GAME.FONT,
         fontSize: '54px',
         fontStyle: 'bold',
@@ -118,16 +126,19 @@ export class ResultScene extends Phaser.Scene {
   }
 
   private startNext(levelId: string): void {
-    gameState.startLevel(levelId);
-    this.scene.start(SCENES.GAME, { levelId });
+    audio.playUiConfirm();
+    gameState.startLevel(levelId, false);
+    this.scene.start(SCENES.GAME, { levelId, fromCheckpoint: false });
   }
 
   private retry(): void {
+    audio.playUiConfirm();
     gameState.startRun(this.result.levelId);
-    this.scene.start(SCENES.GAME, { levelId: this.result.levelId });
+    this.scene.start(SCENES.GAME, { levelId: this.result.levelId, fromCheckpoint: false });
   }
 
   private toSelect(): void {
+    audio.playUiConfirm();
     bus.emit('toast', { text: '' });
     gameState.reset();
     this.scene.start(SCENES.LEVEL_SELECT);
