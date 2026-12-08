@@ -2,6 +2,8 @@
 
 **Decodify** is an expanded Phaser 3 + TypeScript 2D platformer built for the **Decode December: Online Preliminary Hackathon**. Expanding on the two-level starter, this submission introduces the **Harmonic Relay — Echo Circuit** mechanic, two new hand-crafted stages across a second world, checkpoints, custom enemies and relics, procedural Web Audio SFX/music, HUD & menu polish, and an optional AI Guardian with deterministic offline fallback.
 
+> **Play Online (GitHub Pages):** https://sauda-azam.github.io/Decodify/ *(auto-deployed from `main` via [deploy-pages.yml](.github/workflows/deploy-pages.yml))*
+
 ---
 
 ## Quickstart
