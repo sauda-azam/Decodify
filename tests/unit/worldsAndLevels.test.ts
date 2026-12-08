@@ -34,8 +34,13 @@ describe('worlds and registered levels', () => {
     }
   });
 
-  it('unlockAll unlocks every registered stage for the U judge shortcut', () => {
+  it('starts with only 1-1 unlocked and unlockAll unlocks every stage for the U judge shortcut', () => {
     const save = new SaveManager(null);
+    expect(save.isUnlocked('1-1')).toBe(true);
+    expect(save.isUnlocked('1-2')).toBe(false);
+    expect(save.isUnlocked('2-1')).toBe(false);
+    expect(save.isUnlocked('2-2')).toBe(false);
+
     const ids = allLevels().map((l) => l.id);
     save.unlockAll(ids);
     for (const id of ids) {

@@ -52,7 +52,7 @@ Open the printed local Vite URL, click the canvas if needed, and press **Enter**
 | :--- | :--- |
 | Move Left / Right | `A` / `D` or `ArrowLeft` / `ArrowRight` |
 | Jump (variable height) | `Space`, `W`, `Z`, or `ArrowUp` |
-| Duck / Drop intent | `S` or `ArrowDown` |
+| Duck / Drop-through / Fast-fall | `S` or `ArrowDown` (ducks on solid ground, drops through one-way platforms & Phase Bridges, fast-falls in air) |
 | **Pulse Harmonic Relay** | **`E`** (or on-screen `E` button on touch devices) |
 | **Toggle Audio Mute** | **`M`** (also clickable in HUD and Pause menu) |
 | Confirm / Start / Next | `Enter` |
